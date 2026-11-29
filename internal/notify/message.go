@@ -32,68 +32,81 @@ const (
 	StatusSkipped Status = "⚠️ Skipped"
 )
 
-func formatHeader(instanceName string) string {
-	if instanceName == "" {
-		return "*Syncret*\n\n"
+// color is the accent used for the status in every channel.
+func (s Status) color() string {
+	switch s {
+	case StatusFailed:
+		return "#E01E5A"
+	case StatusSkipped:
+		return "#ECB22E"
+	default:
+		return "#2EB67D"
 	}
-	return fmt.Sprintf("*Syncret — %s*\n\n", instanceName)
 }
 
-func format(p Payload) string {
-	status := p.Status
-	if status == "" {
-		status = StatusSuccess
-	}
-	timezoneName := p.TimezoneName
-	if timezoneName == "" {
-		timezoneName = "UTC"
-	}
-	location, err := time.LoadLocation(timezoneName)
-	if err != nil {
-		timezoneName = "UTC"
-		location = time.UTC
-	}
+// field is a labeled value shown in the body of a notification.
+type field struct {
+	label string
+	value string
+}
 
-	var sb strings.Builder
-	sb.WriteString(formatHeader(p.InstanceName))
-	fmt.Fprintf(&sb, "*Event:* %s\n", p.EventName)
-	if p.AccountID != "" {
-		fmt.Fprintf(&sb, "*Account:* %s\n", p.AccountID)
+func (p Payload) status() Status {
+	if p.Status == "" {
+		return StatusSuccess
 	}
-	if p.Region != "" {
-		fmt.Fprintf(&sb, "*Region:* %s\n", p.Region)
+	return p.Status
+}
+
+func (p Payload) title() string {
+	if p.InstanceName == "" {
+		return "Syncret"
 	}
-	if p.SourceSecret != "" {
-		fmt.Fprintf(&sb, "*Source secret:* %s\n", p.SourceSecret)
+	return "Syncret — " + p.InstanceName
+}
+
+// summary is the one-line outcome, for example "✅ Success · RotationSucceeded".
+func (p Payload) summary() string {
+	if p.EventName == "" {
+		return string(p.status())
 	}
-	if p.EventSecret != "" {
-		fmt.Fprintf(&sb, "*Event secret:* %s\n", p.EventSecret)
+	return string(p.status()) + " · " + p.EventName
+}
+
+// fallback is the plain text shown where the layout cannot be, such as push notifications.
+func (p Payload) fallback() string {
+	return p.title() + ": " + p.summary()
+}
+
+// details returns the resource fields in display order, omitting empty ones.
+func (p Payload) details() []field {
+	all := []field{
+		{"Account", p.AccountID},
+		{"Region", p.Region},
+		{"Source secret", p.SourceSecret},
+		{"Event secret", p.EventSecret},
+		{"Target secret", p.TargetSecret},
+		{"ECS cluster", p.ECSCluster},
+		{"ECS services", strings.Join(p.ECSServices, ", ")},
 	}
-	if p.TargetSecret != "" {
-		fmt.Fprintf(&sb, "*Target secret:* %s\n", p.TargetSecret)
-	}
-	if p.ECSCluster != "" {
-		fmt.Fprintf(&sb, "*ECS cluster:* %s\n", p.ECSCluster)
-	}
-	if len(p.ECSServices) > 0 {
-		fmt.Fprintf(&sb, "*ECS services:* %s\n", strings.Join(p.ECSServices, ", "))
-	}
-	fmt.Fprintf(&sb, "*Date:* %s (%s)\n",
-		p.OccurredAt.In(location).Format("2006-01-02 15:04:05 -07:00"),
-		timezoneName,
-	)
-	if p.RequestID != "" {
-		fmt.Fprintf(&sb, "*Request ID:* %s\n", p.RequestID)
-	}
-	if len(p.Actions) > 0 {
-		sb.WriteString("*Actions:*\n")
-		for _, a := range p.Actions {
-			fmt.Fprintf(&sb, "%s\n", a)
+	var out []field
+	for _, f := range all {
+		if f.value != "" {
+			out = append(out, f)
 		}
 	}
-	fmt.Fprintf(&sb, "*Status:* %s", status)
-	if p.ErrorMessage != "" {
-		fmt.Fprintf(&sb, "\n*Error:* %s", p.ErrorMessage)
+	return out
+}
+
+// occurredAt formats the invocation time in the configured timezone, falling back to UTC.
+func (p Payload) occurredAt() string {
+	name := p.TimezoneName
+	if name == "" {
+		name = "UTC"
 	}
-	return sb.String()
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		name = "UTC"
+		location = time.UTC
+	}
+	return fmt.Sprintf("%s (%s)", p.OccurredAt.In(location).Format("2006-01-02 15:04:05 -07:00"), name)
 }

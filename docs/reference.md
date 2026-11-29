@@ -60,30 +60,18 @@ When a webhook is set, Syncret sends a notification to it after every invocation
 
 ### Message format
 
-Both channels receive the same plain-text message; Slack gets `&`, `<`, and `>` escaped.
+Both channels show the same information, laid out for each one:
 
-```
-*Syncret — Production*
+- **Slack** — a [Block Kit](https://api.slack.com/block-kit) message: a header with the title, then a body with a colored bar on its left: green for success, red for failure, amber for skipped. The body shows the status and event, the resource fields in two columns, the actions, the error if any, and a small gray footer with the date and the request ID.
+- **Google Chat** — a [card](https://developers.google.com/workspace/chat/api/reference/rest/v1/cards): the title and the event in the header, the status in color, the error if any, one labeled line per resource field, an **Actions** section, and the date and request ID at the end.
 
-*Event:* RotationSucceeded
-*Account:* 123456789012
-*Region:* us-east-1
-*Source secret:* source-secret
-*Target secret:* target-secret
-*ECS cluster:* production
-*ECS services:* backend
-*Date:* 2026-06-20 13:06:17 -05:00 (America/Lima)
-*Request ID:* 00000000-0000-0000-0000-000000000000
-*Actions:*
-✅ Target secret updated
-✅ ECS force-deployment request accepted
-*Status:* ✅ Success
-```
+Push notifications and clients that cannot show the layout display a one-line summary, such as `Syncret — Production: ✅ Success · RotationSucceeded`.
 
-- The header is `*Syncret*` when `SYNCRET_INSTANCE_NAME` is not set.
-- `Account`, `Region`, and the secret names come from the configured ARNs. Target and ECS lines appear only for configured actions.
-- `Event` is `unknown` when the payload could not be parsed. `Event secret` appears only when the event was rejected because it refers to another secret.
-- `Status` is `✅ Success`, `⚠️ Skipped` (for `RotationFailed`), or `❌ Failed`. On failure, an `*Error:*` line follows with a fixed message, such as `Unable to update target secret; see Lambda logs using the request ID`; technical details stay in CloudWatch Logs.
+- The title is `Syncret — <SYNCRET_INSTANCE_NAME>`, or `Syncret` when the variable is not set.
+- `Account`, `Region`, and the secret names come from the configured ARNs. Target and ECS fields appear only for configured actions.
+- The event is `unknown` when the payload could not be parsed. `Event secret` appears only when the event was rejected because it refers to another secret.
+- The status is `✅ Success`, `⚠️ Skipped` (for `RotationFailed`), or `❌ Failed`. On failure, the error is a fixed message, such as `Unable to update target secret; see Lambda logs using the request ID`; technical details stay in CloudWatch Logs.
+- Values are shown literally: characters such as `<`, `>`, and `&` are escaped for each channel. In Slack, a field longer than the Block Kit limit is shortened and ends with `…`.
 
 Each action line reports one of these outcomes:
 
