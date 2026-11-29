@@ -101,27 +101,27 @@ func slackMrkdwn(text string) slackText {
 	return slackText{Type: "mrkdwn", Text: text}
 }
 
-// slackField renders a bold label above an escaped value, within max characters.
-func slackField(label, value string, max int) string {
-	return truncateEscaped("*"+label+"*\n"+slackEscaper.Replace(value), max)
+// slackField renders a bold label above an escaped value, within limit characters.
+func slackField(label, value string, limit int) string {
+	return truncateEscaped("*"+label+"*\n"+slackEscaper.Replace(value), limit)
 }
 
-// truncate shortens s to at most max characters, ending with an ellipsis when cut.
-func truncate(s string, max int) string {
+// truncate shortens s to at most limit characters, ending with an ellipsis when cut.
+func truncate(s string, limit int) string {
 	r := []rune(s)
-	if len(r) <= max {
+	if len(r) <= limit {
 		return s
 	}
-	return string(r[:max-1]) + "…"
+	return string(r[:limit-1]) + "…"
 }
 
 // truncateEscaped is truncate for escaped text: it does not leave a partial entity such as "&am" before the ellipsis.
-func truncateEscaped(s string, max int) string {
+func truncateEscaped(s string, limit int) string {
 	r := []rune(s)
-	if len(r) <= max {
+	if len(r) <= limit {
 		return s
 	}
-	cut := string(r[:max-1])
+	cut := string(r[:limit-1])
 	if amp := strings.LastIndex(cut, "&"); amp > strings.LastIndex(cut, ";") {
 		cut = cut[:amp]
 	}
