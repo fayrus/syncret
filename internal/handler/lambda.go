@@ -139,9 +139,9 @@ func notificationActions(result executionResult) []string {
 	case stageFailed:
 		actions = append(actions, "❌ Target secret update failed")
 	case stageSkipped:
-		actions = append(actions, "⏭ Target secret update skipped")
+		actions = append(actions, "⏭️ Target secret update skipped")
 	case stageNotAttempted:
-		actions = append(actions, "⏭ Target secret update not attempted")
+		actions = append(actions, "⏭️ Target secret update not attempted")
 	}
 
 	switch result.ECSForceDeploy {
@@ -150,9 +150,9 @@ func notificationActions(result executionResult) []string {
 	case stageFailed:
 		actions = append(actions, "❌ ECS force-deployment request failed")
 	case stageSkipped:
-		actions = append(actions, "⏭ ECS force-deployment skipped")
+		actions = append(actions, "⏭️ ECS force-deployment skipped")
 	case stageNotAttempted:
-		actions = append(actions, "⏭ ECS force-deployment not attempted")
+		actions = append(actions, "⏭️ ECS force-deployment not attempted")
 	}
 	return actions
 }

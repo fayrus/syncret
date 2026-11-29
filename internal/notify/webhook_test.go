@@ -10,21 +10,21 @@ import (
 	"testing"
 )
 
-func TestPostText_errorOmitsURL(t *testing.T) {
+func TestPostJSON_errorOmitsURL(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	webhookURL := srv.URL + "/v1/spaces/AAA/messages?key=k&token=secret-token"
 	srv.Close() // connection refused
 
-	err := postText(context.Background(), newWebhookClient(), webhookURL, "hello")
+	err := postJSON(context.Background(), newWebhookClient(), webhookURL, map[string]string{"text": "hello"})
 	if err == nil {
-		t.Fatal("postText() expected error for a closed server, got nil")
+		t.Fatal("postJSON() expected error for a closed server, got nil")
 	}
 	if strings.Contains(err.Error(), "secret-token") {
 		t.Errorf("error %q exposes the webhook URL", err)
 	}
 }
 
-func TestPostText_reusesConnection(t *testing.T) {
+func TestPostJSON_reusesConnection(t *testing.T) {
 	var conns atomic.Int32
 	body := strings.Repeat("x", 32<<10)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -40,8 +40,8 @@ func TestPostText_reusesConnection(t *testing.T) {
 
 	client := newWebhookClient()
 	for range 3 {
-		if err := postText(context.Background(), client, srv.URL, "hello"); err != nil {
-			t.Fatalf("postText() unexpected error: %v", err)
+		if err := postJSON(context.Background(), client, srv.URL, map[string]string{"text": "hello"}); err != nil {
+			t.Fatalf("postJSON() unexpected error: %v", err)
 		}
 	}
 	if got := conns.Load(); got != 1 {

@@ -22,9 +22,9 @@ func newWebhookClient() *http.Client {
 	return &http.Client{Timeout: webhookTimeout}
 }
 
-// postText posts {"text": text} to webhookURL. Errors never include the URL: webhook URLs carry credentials.
-func postText(ctx context.Context, client *http.Client, webhookURL, text string) error {
-	body, err := json.Marshal(map[string]string{"text": text})
+// postJSON posts message as JSON to webhookURL. Errors never include the URL: webhook URLs carry credentials.
+func postJSON(ctx context.Context, client *http.Client, webhookURL string, message any) error {
+	body, err := json.Marshal(message)
 	if err != nil {
 		return fmt.Errorf("marshal: %w", err)
 	}

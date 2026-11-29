@@ -118,8 +118,8 @@ func TestBuildNotifyPayload(t *testing.T) {
 			wantEvent:  "RotationFailed",
 			wantStatus: notify.StatusSkipped,
 			wantActions: []string{
-				"⏭ Target secret update skipped",
-				"⏭ ECS force-deployment skipped",
+				"⏭️ Target secret update skipped",
+				"⏭️ ECS force-deployment skipped",
 			},
 		},
 		{
@@ -136,8 +136,8 @@ func TestBuildNotifyPayload(t *testing.T) {
 			wantStatus: notify.StatusFailed,
 			wantActions: []string{
 				"❌ Source secret read failed",
-				"⏭ Target secret update not attempted",
-				"⏭ ECS force-deployment not attempted",
+				"⏭️ Target secret update not attempted",
+				"⏭️ ECS force-deployment not attempted",
 			},
 			wantErrorMessage: "Unable to read source secret; see Lambda logs using the request ID",
 		},
@@ -155,7 +155,7 @@ func TestBuildNotifyPayload(t *testing.T) {
 			wantStatus: notify.StatusFailed,
 			wantActions: []string{
 				"❌ Target secret update failed",
-				"⏭ ECS force-deployment not attempted",
+				"⏭️ ECS force-deployment not attempted",
 			},
 			wantErrorMessage: "Unable to update target secret; see Lambda logs using the request ID",
 		},
@@ -189,8 +189,8 @@ func TestBuildNotifyPayload(t *testing.T) {
 			wantStatus: notify.StatusFailed,
 			wantActions: []string{
 				"❌ Event parsing failed",
-				"⏭ Target secret update not attempted",
-				"⏭ ECS force-deployment not attempted",
+				"⏭️ Target secret update not attempted",
+				"⏭️ ECS force-deployment not attempted",
 			},
 			wantErrorMessage: "Event payload could not be parsed; see Lambda logs using the request ID",
 		},
@@ -209,8 +209,8 @@ func TestBuildNotifyPayload(t *testing.T) {
 			wantStatus:      notify.StatusFailed,
 			wantActions: []string{
 				"❌ Event rejected by source secret guard",
-				"⏭ Target secret update not attempted",
-				"⏭ ECS force-deployment not attempted",
+				"⏭️ Target secret update not attempted",
+				"⏭️ ECS force-deployment not attempted",
 			},
 			wantErrorMessage: "Event secret does not match the configured source secret; see Lambda logs using the request ID",
 		},
