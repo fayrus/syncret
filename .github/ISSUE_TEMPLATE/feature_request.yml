@@ -39,17 +39,6 @@ body:
       description: Concrete conditions that must be true when this request is complete.
 
   - type: dropdown
-    id: provider
-    attributes:
-      label: Cloud provider (if applicable)
-      options:
-        - N/A
-        - AWS
-        - Azure
-        - GCP
-        - Multiple
-
-  - type: dropdown
     id: change_type
     attributes:
       label: Change type

@@ -1,8 +1,8 @@
 # Syncret
 
-Syncret reacts to secret rotation and change events and automates two follow-up actions: propagating selected fields into a dependent secret, and forcing running services to restart with the latest values.
+Syncret reacts to AWS Secrets Manager rotation and change events and automates two follow-up actions: copying selected fields into a dependent secret, and forcing ECS services to redeploy with the latest values. It can notify Google Chat or Slack after every run.
 
-It ships as a minimal container image and runs as a serverless function triggered by your cloud provider's event system.
+It ships as a minimal container image and runs as an AWS Lambda function triggered by EventBridge.
 
 ---
 
@@ -16,36 +16,26 @@ When a secret rotates or changes, dependent secrets and running services need to
 
 ```mermaid
 flowchart LR
-    S["Secret store\n(secret rotates or changes)"]
-    E["Event system\n(change notification)"]
-    Sy[Syncret]
-    TS["Propagate to\ndependent secret\n— optional —"]
-    CS["Restart\ndependent services\n— optional —"]
+    S["Secrets Manager\n(secret rotates or changes)"]
+    E["EventBridge\n(CloudTrail event)"]
+    Sy["Syncret\n(Lambda)"]
+    TS["Update\ndependent secret\n— optional —"]
+    CS["Redeploy\nECS services\n— optional —"]
+    N["Notify\nGoogle Chat / Slack\n— optional —"]
 
     S --> E --> Sy
     Sy --> TS
     Sy --> CS
+    Sy --> N
 ```
 
-At least one of the two actions must be configured — they can also run together.
+At least one of the two actions must be configured. When both are, the dependent secret is updated first, so redeployed services read the new values.
 
 See [How it works](docs/how-it-works.md) for the full design.
 
 ---
 
-## Provider support
-
-| Provider | Secret store | Event trigger | Compute |
-|---|---|---|---|
-| **AWS** ✓ | Secrets Manager | EventBridge (CloudTrail) | ECS |
-| Azure | Key Vault | Event Grid | Container Apps / ACI |
-| GCP | Secret Manager | Pub/Sub | Cloud Run |
-
-Azure and GCP support is planned. Contributions welcome.
-
----
-
-## Quickstart — AWS
+## Quickstart
 
 The image is published on Docker Hub as `fayrus/syncret`. Lambda can only run images from ECR, so copy it there first, as the [AWS deployment guide](docs/deployment/aws.md) explains. Then set these environment variables on your Lambda function.
 
@@ -65,7 +55,7 @@ SYNCRET_AWS_ECS_FORCE_DEPLOY=true
 SYNCRET_AWS_ECS_CLUSTER=my-cluster
 SYNCRET_AWS_ECS_SERVICES=backend,worker
 
-# Notification context (optional)
+# Notifications (optional; webhook URLs contain credentials)
 SYNCRET_INSTANCE_NAME="V4 Production"
 SYNCRET_TIMEZONE=America/Lima
 SYNCRET_GCHAT_WEBHOOK="https://chat.googleapis.com/v1/spaces/SPACE/messages?key=KEY&token=TOKEN"
@@ -75,7 +65,7 @@ SYNCRET_SLACK_WEBHOOK="https://hooks.slack.com/services/T000/B000/XXXX"
 At least one action (`SYNCRET_AWS_TARGET_SECRET_ARN` or `SYNCRET_AWS_ECS_FORCE_DEPLOY=true`) must be set or Syncret will refuse to start.
 
 → [Full reference](docs/reference.md)  
-→ [Step-by-step deployment guide](docs/deployment.md)
+→ [Step-by-step deployment guide](docs/deployment/aws.md)
 
 ---
 
@@ -90,7 +80,7 @@ make tidy          # go mod tidy
 make docker-build  # build multi-arch image (linux/amd64 + linux/arm64)
 ```
 
-Requires Go 1.27.3+.
+Requires Go 1.27.4 or later.
 
 ---
 

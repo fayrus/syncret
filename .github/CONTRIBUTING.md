@@ -1,6 +1,6 @@
 # Contributing to Syncret
 
-Thanks for your interest in Syncret. Bug fixes, documentation improvements, and new cloud provider support are all welcome.
+Thanks for your interest in Syncret. Bug fixes, documentation improvements, and new features are all welcome.
 
 For anything larger than a small fix, please open an issue first so we can agree on the approach before you spend time on it.
 
@@ -8,7 +8,7 @@ Syncret handles sensitive data: never include secret values, tokens, or credenti
 
 ## Getting started
 
-You need Go 1.27.3 or later and [golangci-lint](https://golangci-lint.run/) v2.15.0, the version CI uses.
+You need Go 1.27.4 or later and [golangci-lint](https://golangci-lint.run/) v2.15.0, the version CI uses.
 
 ```bash
 make build   # build the binary to bin/syncret
@@ -33,14 +33,6 @@ To preview documentation changes, install the dependencies from `docs/requiremen
 Merging to `main` publishes a Docker image with the tag in the `VERSION` file, unless the pull request only touches `.github/`, `docs/`, `Makefile`, `LICENSE`, `.dockerignore`, or Markdown files in the repository root.
 
 Any other pull request needs a new version, so that an image that is already published is not overwritten. If you are not sure which version to use, leave it as it is and a maintainer will take care of it before merging.
-
-## Adding a cloud provider
-
-Azure and GCP support is planned. Please open a feature request first. As a starting point:
-
-- Implement the `SecretsProvider` and `ComputeProvider` interfaces from `internal/handler/handler.go`.
-- Add the provider to the accepted values in `internal/config/config.go`.
-- Prefix provider-specific environment variables with the provider name, as in `SYNCRET_AWS_*`.
 
 ## Code of conduct
 

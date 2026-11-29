@@ -6,19 +6,21 @@ Syncret runs as a Lambda container function triggered by EventBridge CloudTrail 
 
 ## Prerequisites
 
-- AWS CLI configured with sufficient permissions
-- Docker with `buildx` support
+- AWS CLI v2 configured with sufficient permissions
+- Docker (with `buildx` only to build from source)
 - An ECR repository for the Syncret image
 
 ---
 
 ## Supported events
 
-| Event | CloudTrail source | Default action |
+| Event | `detail-type` | Action |
 |---|---|---|
-| `RotationSucceeded` | AWS Service Event via CloudTrail | Update target secret → optionally redeploy services |
-| `PutSecretValue` | AWS API Call via CloudTrail | Redeploy services → optionally update target secret |
-| `RotationFailed` | AWS Service Event via CloudTrail | Log warning, no action |
+| `RotationSucceeded` | `AWS Service Event via CloudTrail` | Update the target secret, then redeploy ECS services (each if configured) |
+| `PutSecretValue` | `AWS API Call via CloudTrail` | Update the target secret, then redeploy ECS services (each if configured) |
+| `RotationFailed` | `AWS Service Event via CloudTrail` | Log a warning; no action |
+
+Any other event fails with `event: unknown eventName`, so match only these event names in your EventBridge rules.
 
 ### Event shapes
 
@@ -30,7 +32,7 @@ Syncret resolves the ARN based on `eventName`, not `detail-type`, since `detail-
 
 ### ARN validation
 
-After parsing, Syncret rejects any event whose secret ARN does not match `SYNCRET_AWS_SECRET_ARN`. This is the primary guard against the RDS rotation EventBridge rule, which fires on every `RotationSucceeded` in the account regardless of which secret rotated.
+After parsing, Syncret rejects any event whose secret ARN is not exactly `SYNCRET_AWS_SECRET_ARN`. This guards against the database rotation rule below, which fires on every `RotationSucceeded` in the account regardless of which secret rotated. A rejected event is a failed invocation: it sends a failure notification and Lambda retries it (see [Retries](#retries)).
 
 ---
 
@@ -55,7 +57,7 @@ aws iam attach-role-policy \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 ```
 
-Create `syncret-policy.json` with the minimum required permissions — remove sections that don't apply to your use case:
+Create `syncret-policy.json` with the minimum required permissions — remove sections that don't apply to your use case. Syncret reads the target secret before writing it, so the target needs both actions:
 
 ```json
 {
@@ -80,6 +82,8 @@ Create `syncret-policy.json` with the minimum required permissions — remove se
 }
 ```
 
+If a secret is encrypted with a customer managed KMS key instead of `aws/secretsmanager`, also allow `kms:Decrypt` on that key for each secret Syncret reads, and `kms:GenerateDataKey` for the target secret's key.
+
 ```bash
 aws iam put-role-policy \
   --role-name syncret-execution-role \
@@ -99,7 +103,7 @@ First, log in to ECR:
 
 ```bash
 ECR=123456789012.dkr.ecr.us-east-1.amazonaws.com/syncret
-VERSION=latest
+VERSION=vX.Y.Z   # replace with a release tag from https://github.com/fayrus/syncret/releases
 
 aws ecr get-login-password --region us-east-1 \
   | docker login --username AWS --password-stdin 123456789012.dkr.ecr.us-east-1.amazonaws.com
@@ -108,18 +112,16 @@ aws ecr get-login-password --region us-east-1 \
 ### Option A — Use the pre-built image from Docker Hub
 
 ```bash
-# ARM64 (recommended)
-docker pull --platform linux/arm64 fayrus/syncret:$VERSION
-docker tag fayrus/syncret:$VERSION $ECR:$VERSION
-docker push $ECR:$VERSION
-
-# x86_64
-docker pull --platform linux/amd64 fayrus/syncret:$VERSION
+docker pull --platform linux/arm64 fayrus/syncret:$VERSION   # or linux/amd64 for x86_64
 docker tag fayrus/syncret:$VERSION $ECR:$VERSION
 docker push $ECR:$VERSION
 ```
 
+Pin a release tag (`vX.Y.Z`) rather than `latest`, so the image you run is the one you chose.
+
 ### Option B — Build from source
+
+From a checkout of the release tag:
 
 ```bash
 docker buildx build \
@@ -136,6 +138,25 @@ Replace `linux/arm64` with `linux/amd64` to target x86_64.
 
 ## Step 3 — Create the Lambda function
 
+Create one function per monitored secret. This example is the database rotation function; the [configuration examples](#configuration-examples) show the variables for both use cases. Save the environment as `syncret-rds-env.json`; the JSON form keeps comma-separated values such as `backend,worker` intact:
+
+```json
+{
+  "Variables": {
+    "SYNCRET_PROVIDER": "aws",
+    "SYNCRET_AWS_SECRET_ARN": "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-00000000-0000-0000-0000-000000000000-AbCdEf",
+    "SYNCRET_AWS_REGION": "us-east-1",
+    "SYNCRET_AWS_TARGET_SECRET_ARN": "arn:aws:secretsmanager:us-east-1:123456789012:secret:my-app-secret-XyZaBc",
+    "SYNCRET_TARGET_SECRET_KEYS": "password",
+    "SYNCRET_AWS_ECS_FORCE_DEPLOY": "true",
+    "SYNCRET_AWS_ECS_CLUSTER": "my-cluster",
+    "SYNCRET_AWS_ECS_SERVICES": "backend,worker",
+    "SYNCRET_INSTANCE_NAME": "Production",
+    "SYNCRET_TIMEZONE": "America/Lima"
+  }
+}
+```
+
 ```bash
 aws lambda create-function \
   --function-name syncret-rds \
@@ -145,19 +166,10 @@ aws lambda create-function \
   --role arn:aws:iam::123456789012:role/syncret-execution-role \
   --timeout 60 \
   --region us-east-1 \
-  --environment 'Variables={
-    SYNCRET_PROVIDER=aws,
-    SYNCRET_AWS_SECRET_ARN=arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-00000000-0000-0000-0000-000000000000-AbCdEf,
-    SYNCRET_AWS_REGION=us-east-1,
-    SYNCRET_AWS_TARGET_SECRET_ARN=arn:aws:secretsmanager:us-east-1:123456789012:secret:my-app-secret-XyZaBc,
-    SYNCRET_TARGET_SECRET_KEYS=password,
-    SYNCRET_AWS_ECS_FORCE_DEPLOY=true,
-    SYNCRET_AWS_ECS_CLUSTER=my-cluster,
-    SYNCRET_AWS_ECS_SERVICES=backend,
-    SYNCRET_INSTANCE_NAME=Production,
-    SYNCRET_TIMEZONE=America/Lima
-  }'
+  --environment file://syncret-rds-env.json
 ```
+
+If the configuration is invalid, the function fails to initialize and CloudWatch Logs show `config: invalid` with the variable at fault.
 
 To receive notifications, also set `SYNCRET_GCHAT_WEBHOOK` and/or `SYNCRET_SLACK_WEBHOOK` (see [Notifications](../reference.md#notifications)). Webhook URLs contain credentials; treat them like secrets. If the function runs in a VPC, it needs outbound internet access (for example, through a NAT gateway) to reach the webhooks.
 
@@ -165,7 +177,7 @@ To receive notifications, also set `SYNCRET_GCHAT_WEBHOOK` and/or `SYNCRET_SLACK
 
 ## Step 4 — Create the EventBridge rule
 
-Each use case uses a different CloudTrail event shape and requires its own rule.
+Each use case uses a different CloudTrail event shape and requires its own rule and function.
 
 ### Database rotation rule
 
@@ -199,7 +211,7 @@ aws events put-targets \
 
 ### App settings rule
 
-Triggers on `PutSecretValue`. The rule can filter by ARN prefix since `requestParameters.secretId` is available for this event.
+Triggers on `PutSecretValue`. The rule can filter by ARN prefix since `requestParameters.secretId` is available for this event. It targets a second function, `syncret-app`, created as in Step 3 with the [app settings](#app-settings) variables.
 
 ```bash
 aws events put-rule \
@@ -234,7 +246,7 @@ aws events put-targets \
 
 ## ECS task definition
 
-When service redeployment is enabled, Syncret only triggers new task launches — it does not inject secrets into containers. Your ECS task definition must already reference the target secret so ECS fetches the latest value at container startup:
+When service redeployment is enabled, Syncret only triggers new task launches — it does not inject secrets into containers. Your ECS task definition must already reference the secret the service reads (the target secret, or the source secret when no target is configured) so ECS fetches the latest value at container startup. The task execution role needs `secretsmanager:GetSecretValue` on that secret:
 
 ```json
 {
@@ -263,7 +275,7 @@ SYNCRET_AWS_TARGET_SECRET_ARN=arn:aws:secretsmanager:us-east-1:123456789012:secr
 SYNCRET_TARGET_SECRET_KEYS=password
 SYNCRET_AWS_ECS_FORCE_DEPLOY=true
 SYNCRET_AWS_ECS_CLUSTER=my-cluster
-SYNCRET_AWS_ECS_SERVICES=backend
+SYNCRET_AWS_ECS_SERVICES=backend,worker
 SYNCRET_INSTANCE_NAME="Production"
 SYNCRET_TIMEZONE=America/Lima
 SYNCRET_LOG_LEVEL=info
@@ -287,16 +299,25 @@ SYNCRET_LOG_FORMAT=json
 
 ---
 
+## Retries
+
+EventBridge invokes Lambda asynchronously, and by default Lambda retries a failed invocation twice. Retries are safe: an unchanged target secret is not written again. Each attempt requests another ECS deployment and sends its own notification. To change the number of retries, or to send events that still fail to a queue or topic, use `aws lambda put-function-event-invoke-config`.
+
+---
+
 ## Verify
 
-Invoke the Lambda directly and check CloudWatch Logs:
+Invoke the function with an empty event to check that it starts, reads its configuration, and reaches your webhooks. This run makes no AWS changes and is expected to fail with `event: unexpected source ""`:
 
 ```bash
 aws lambda invoke \
   --function-name syncret-rds \
   --region us-east-1 \
+  --cli-binary-format raw-in-base64-out \
   --payload '{}' \
   response.json && cat response.json
 ```
 
-For a more realistic test, trigger a manual rotation with `aws secretsmanager rotate-secret` and confirm the Lambda executes via CloudWatch Logs.
+CloudWatch Logs show `handler execution failed` with that error, and each configured webhook receives a `❌ Failed` notification with `Event payload could not be parsed`. A `config: invalid` message instead means the configuration needs fixing.
+
+To test the full flow, which changes the target secret and redeploys services, trigger a real event: `aws secretsmanager rotate-secret` for the database rotation function, or `aws secretsmanager put-secret-value` with the full secret ARN for the app settings function. CloudTrail events can take a few minutes to reach EventBridge.
