@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
+### Changed
+
+- **Richer notification layout in Slack and Google Chat** — Slack notifications are now Block Kit messages with a colored status bar, the resource fields in two columns, and a gray footer with the date and request ID; Google Chat notifications are cards with the status in color and one labeled line per field. Push notifications show a one-line summary. The information is the same as before; only the layout changes, so anything that parses the old plain-text message needs updating ([#58](https://github.com/fayrus/syncret/issues/58)).
+- **The skip icon shows as an emoji everywhere** — `⏭` in action lines now includes the emoji variation selector, so web clients no longer render it as a small text symbol.
+
 ## [0.5.2] - 2026-11-27
 
 ### Fixed
@@ -229,7 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Multi-arch container** — supports `linux/amd64` and `linux/arm64`; ARM64 (Graviton) preferred for lower cost and better performance-per-watt
 - **Build-time version embedding** — version string injected via `-ldflags` and logged at startup
 
-[Unreleased]: https://github.com/fayrus/syncret/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fayrus/syncret/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/fayrus/syncret/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/fayrus/syncret/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/fayrus/syncret/compare/v0.4.14...v0.5.0
