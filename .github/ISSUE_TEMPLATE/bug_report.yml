@@ -17,18 +17,6 @@ body:
       required: true
 
   - type: dropdown
-    id: provider
-    attributes:
-      label: Cloud provider
-      options:
-        - AWS
-        - Azure
-        - GCP
-        - Other
-    validations:
-      required: true
-
-  - type: dropdown
     id: architecture
     attributes:
       label: Architecture

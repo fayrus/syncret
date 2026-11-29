@@ -12,7 +12,7 @@ Report them privately through [GitHub](https://github.com/fayrus/syncret/securit
 
 Please include:
 
-- The Syncret version and cloud provider.
+- The Syncret version.
 - What an attacker could do, and what they would need to do it.
 - The steps to reproduce the problem, with your configuration sanitized.
 
