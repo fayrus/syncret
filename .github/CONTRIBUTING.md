@@ -8,7 +8,7 @@ Syncret handles sensitive data: never include secret values, tokens, or credenti
 
 ## Getting started
 
-You need Go 1.27.4 or later and [golangci-lint](https://golangci-lint.run/) v2.15.0, the version CI uses.
+You need Go 1.27.5 or later and [golangci-lint](https://golangci-lint.run/) v2.15.0, the version CI uses.
 
 ```bash
 make build   # build the binary to bin/syncret
