@@ -80,7 +80,7 @@ make tidy          # go mod tidy
 make docker-build  # build multi-arch image (linux/amd64 + linux/arm64)
 ```
 
-Requires Go 1.27.4 or later.
+Requires Go 1.27.5 or later.
 
 ---
 
