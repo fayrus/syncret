@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
+### Fixed
+
+- **Go upgraded to 1.27.5** — fixes four standard library vulnerabilities reachable from Syncret: excessive memory use when decoding JSON (`GO-2026-7038`), used to parse events and secrets, and three `net/http` issues (`GO-2026-7049`, `GO-2026-7051`, `GO-2026-7052`), used for outbound calls to AWS, Slack, and Google Chat. Builder image bumped to `golang:1.27.5-alpine`.
+
+### Notes
+
+- No changes to Syncret's behavior or configuration. Workflow scripts no longer pipe into `grep -q`, which newer ShellCheck releases flag (SC2337).
+
 ## [0.6.0] - 2026-11-29
 
 ### Changed
@@ -236,7 +246,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Multi-arch container** — supports `linux/amd64` and `linux/arm64`; ARM64 (Graviton) preferred for lower cost and better performance-per-watt
 - **Build-time version embedding** — version string injected via `-ldflags` and logged at startup
 
-[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/fayrus/syncret/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/fayrus/syncret/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/fayrus/syncret/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/fayrus/syncret/compare/v0.5.0...v0.5.1
