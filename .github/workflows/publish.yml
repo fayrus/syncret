@@ -304,7 +304,8 @@ jobs:
         id: git_tag
         run: |
           VERSION=$(cat VERSION)
-          if ! git ls-remote --tags origin "$VERSION" | grep -q "$VERSION"; then
+          remote_tags=$(git ls-remote --tags origin "$VERSION")
+          if ! grep -q "$VERSION" <<< "$remote_tags"; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git tag "$VERSION"
