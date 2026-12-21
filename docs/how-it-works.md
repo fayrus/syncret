@@ -8,7 +8,7 @@
 
 **Fail fast on configuration.** All environment variables are validated when the function starts. An invalid configuration logs `config: invalid` with an error naming the variable and stops the process, so the Lambda initialization fails before any event is processed. No notification is sent in this case.
 
-**Secret values stay out of logs and notifications.** Syncret logs secret ARNs and field names, never field values. Notifications carry only fixed, sanitized error messages; technical details stay in CloudWatch Logs. One known exception: if a secret is not valid JSON, the logged parser error can quote the offending character.
+**Secret values stay out of logs and notifications.** Syncret logs secret ARNs and field names, never field values. Notifications carry only fixed, sanitized error messages; technical details stay in CloudWatch Logs. If a secret is not valid JSON, the logged error gives only the byte offset where parsing failed, never the content.
 
 ---
 

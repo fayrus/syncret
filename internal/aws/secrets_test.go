@@ -402,3 +402,20 @@ func TestMergeAndPutSecret_NullTarget(t *testing.T) {
 		t.Error("PutSecretValue must not be called when the target is null")
 	}
 }
+
+func TestMergeAndPutSecret_ParseErrorOmitsSecretContent(t *testing.T) {
+	// "Q" is the first byte encoding/json would quote in its syntax error.
+	mock := &mockSecretsClient{
+		getOut: &secretsmanager.GetSecretValueOutput{
+			SecretString: aws.String(`{"password":Qsecret}`),
+			VersionId:    aws.String("v1"),
+		},
+	}
+	_, err := NewSecretsManager(mock).MergeAndPutSecret(context.Background(), "arn:target", map[string]any{"password": "new"}, []string{"password"})
+	if err == nil {
+		t.Fatal("expected error for invalid target secret, got nil")
+	}
+	if strings.Contains(err.Error(), "Q") {
+		t.Errorf("err = %q, must not quote the target secret", err)
+	}
+}

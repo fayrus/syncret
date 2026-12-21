@@ -2,16 +2,13 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"strings"
 
 	"github.com/fayrus/syncret/internal/config"
 	"github.com/fayrus/syncret/internal/event"
 	"github.com/fayrus/syncret/internal/logctx"
 	"github.com/fayrus/syncret/internal/notify"
+	"github.com/fayrus/syncret/internal/secretjson"
 )
 
 type SecretsProvider interface {
@@ -141,19 +138,9 @@ func markSkipped(result *executionResult, cfg *config.Config) {
 func updateTargetSecret(ctx context.Context, cfg *config.Config, sm SecretsProvider, secretValue string) (bool, error) {
 	log := logctx.From(ctx)
 
-	// UseNumber keeps numbers as their original text: float64 cannot represent integers above 2^53.
-	dec := json.NewDecoder(strings.NewReader(secretValue))
-	dec.UseNumber()
-	var sourceData map[string]any
-	if err := dec.Decode(&sourceData); err != nil {
+	sourceData, err := secretjson.DecodeObject(secretValue)
+	if err != nil {
 		return false, fmt.Errorf("handler: parse source secret: %w", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return false, errors.New("handler: parse source secret: unexpected data after JSON object")
-	}
-	// JSON null decodes without error into a nil map.
-	if sourceData == nil {
-		return false, errors.New("handler: parse source secret: not a JSON object")
 	}
 
 	log.Info("updating target secret",
