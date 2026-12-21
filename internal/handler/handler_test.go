@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/fayrus/syncret/internal/config"
@@ -420,5 +421,16 @@ func TestUpdateTargetSecret_RejectsInvalidSource(t *testing.T) {
 				t.Error("MergeAndPutSecret must not be called when the source JSON is invalid")
 			}
 		})
+	}
+}
+
+func TestUpdateTargetSecret_ParseErrorOmitsSecretContent(t *testing.T) {
+	// "Q" is the first byte encoding/json would quote in its syntax error.
+	_, err := updateTargetSecret(context.Background(), baseConfig(), &mockSecrets{}, `{"password":Qsecret}`)
+	if err == nil {
+		t.Fatal("expected error for invalid source secret, got nil")
+	}
+	if strings.Contains(err.Error(), "Q") {
+		t.Errorf("err = %q, must not quote the source secret", err)
 	}
 }

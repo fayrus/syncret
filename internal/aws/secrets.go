@@ -5,14 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"reflect"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
+	"github.com/fayrus/syncret/internal/secretjson"
 )
 
 type SecretsClient interface {
@@ -56,20 +55,11 @@ func (s *SecretsManager) MergeAndPutSecret(ctx context.Context, targetARN string
 		return false, err
 	}
 
-	// UseNumber keeps numbers as their original text: float64 cannot represent integers above 2^53,
-	// and the whole target is rewritten, including fields Syncret does not manage.
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.UseNumber()
-	var target map[string]any
-	if err := dec.Decode(&target); err != nil {
+	// Numbers keep their original text because the whole target is rewritten, including fields
+	// Syncret does not manage.
+	target, err := secretjson.DecodeObject(raw)
+	if err != nil {
 		return false, fmt.Errorf("secrets: parse target %s: %w", targetARN, err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("secrets: parse target %s: unexpected data after JSON object", targetARN)
-	}
-	// JSON null decodes without error into a nil map, which would panic on the first write.
-	if target == nil {
-		return false, fmt.Errorf("secrets: parse target %s: not a JSON object", targetARN)
 	}
 
 	changed := false
