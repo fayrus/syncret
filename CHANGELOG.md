@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-20
+
+### Fixed
+
+- **Invalid secret JSON no longer leaks a character into the logs** — when the source or target secret is not valid JSON, the error now reports only the byte offset where parsing failed (for example, `invalid JSON at byte offset 13`) instead of quoting the offending character, which was part of the secret.
+
+### Changed
+
+- **AWS SDK updated** — `aws-sdk-go-v2` 1.48.1, `config` 1.33.22, `service/ecs` 1.106.1, and `service/secretsmanager` 1.51.1 (patch releases).
+
 ## [0.6.1] - 2026-12-16
 
 ### Fixed
@@ -246,7 +256,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Multi-arch container** — supports `linux/amd64` and `linux/arm64`; ARM64 (Graviton) preferred for lower cost and better performance-per-watt
 - **Build-time version embedding** — version string injected via `-ldflags` and logged at startup
 
-[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/fayrus/syncret/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/fayrus/syncret/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/fayrus/syncret/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/fayrus/syncret/compare/v0.5.1...v0.5.2
