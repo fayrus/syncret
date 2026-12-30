@@ -7,14 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- **Workflows no longer keep the GitHub token after checkout** — every `actions/checkout` sets `persist-credentials: false`, so later steps cannot read the token from `.git/config`. The publish job creates the release tag through the GitHub API instead of pushing it with a write token kept in the checkout.
-- **Release tags are created even when a longer version exists** — the publish job looked up the tag by substring, so with `v0.4.10` published it treated `v0.4.1` as existing and skipped it. The lookup now matches the exact tag.
+- **Release images are signed** — every published image is signed with cosign and carries a signed SLSA build provenance attestation, both keyless and bound to the publish workflow. The security policy and the Docker Hub page show how to verify an image before copying it to ECR; images up to `v0.6.3` are not signed.
 
 ### Changed
 
 - **Workflows are audited with zizmor** — the `Lint (Actions)` check now runs zizmor 1.33.1, pinned in the new `mise.toml`, which also pins the development tools CI uses.
+
+### Fixed
+
+- **Workflows no longer keep the GitHub token after checkout** — every `actions/checkout` sets `persist-credentials: false`, so later steps cannot read the token from `.git/config`. The publish job creates the release tag through the GitHub API instead of pushing it with a write token kept in the checkout.
+- **Release tags are created even when a longer version exists** — the publish job looked up the tag by substring, so with `v0.4.10` published it treated `v0.4.1` as existing and skipped it. The lookup now matches the exact tag.
 
 ## [0.6.3] - 2026-12-29
 

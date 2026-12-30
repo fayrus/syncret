@@ -119,6 +119,8 @@ docker push $ECR:$VERSION
 
 Pin a release tag (`vX.Y.Z`) rather than `latest`, so the image you run is the one you chose.
 
+Release images are signed, except those up to `v0.6.3`. Lambda does not check signatures, so to confirm that the image was published by this repository's release workflow, verify it before you copy it; the commands are in [Verifying images](https://github.com/fayrus/syncret/security/policy) in the security policy.
+
 ### Option B — Build from source
 
 From a checkout of the release tag:
