@@ -9,6 +9,7 @@ on:
       - "Makefile"
       - "LICENSE"
       - ".dockerignore"
+      - "mise.toml"
       - "*.md"
   workflow_dispatch:
     inputs:
@@ -34,6 +35,8 @@ jobs:
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Publishing moves latest and the minor and major tags, so a VERSION lower
       # than the latest release would move them backwards.
@@ -94,6 +97,8 @@ jobs:
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 🏷️ Read version
         id: version
@@ -195,6 +200,8 @@ jobs:
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 📥 Download OCI archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -248,7 +255,7 @@ jobs:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: 🐳 Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -300,19 +307,23 @@ jobs:
           fi
           echo "fayrus/syncret:${VERSION} points to the scanned digest ${DIGEST}."
 
+      # Created through the API so the checkout does not need to keep a
+      # write token. The ref lookup matches the exact tag: 404 means missing.
       - name: 🔖 Create git tag
         id: git_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          VERSION=$(cat VERSION)
-          remote_tags=$(git ls-remote --tags origin "$VERSION")
-          if ! grep -q "$VERSION" <<< "$remote_tags"; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git tag "$VERSION"
-            git push origin "$VERSION"
+          if out=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${VERSION}" 2>&1); then
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" <<< "$out"; then
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/${VERSION}" -f sha="${GITHUB_SHA}" --silent
             echo "created=true" >> "$GITHUB_OUTPUT"
           else
-            echo "created=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Could not check whether tag ${VERSION} exists: ${out}"
+            exit 1
           fi
 
       # The Docker Hub page is written for operators (.github/DOCKERHUB.md), not
@@ -343,21 +354,31 @@ jobs:
 
       - name: 📋 Publish summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          VERSION: ${{ needs.build.outputs.version }}
+          MAJOR: ${{ needs.build.outputs.major }}
+          MINOR: ${{ needs.build.outputs.minor }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          BASE_DIGEST: ${{ needs.build.outputs.base_digest }}
+          TAG_CREATED: ${{ steps.git_tag.outputs.created }}
+          DOCKERHUB_OUTCOME: ${{ steps.dockerhub.outcome }}
+          VULNERABLE_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_vulnerable_image || false }}
         run: |
           {
             echo "## Publish summary"
             echo
             echo "| Field | Value |"
             echo "| --- | --- |"
-            echo "| Job status | ${{ job.status }} |"
-            echo "| Version | ${{ needs.build.outputs.version }} |"
-            echo "| Major tag | ${{ needs.build.outputs.major }} |"
-            echo "| Minor tag | ${{ needs.build.outputs.minor }} |"
+            echo "| Job status | ${JOB_STATUS} |"
+            echo "| Version | ${VERSION} |"
+            echo "| Major tag | ${MAJOR} |"
+            echo "| Minor tag | ${MINOR} |"
             echo "| Image | fayrus/syncret |"
-            echo "| Published tags | latest, ${{ needs.build.outputs.version }}, ${{ needs.build.outputs.minor }}, ${{ needs.build.outputs.major }} |"
-            echo "| Image digest (scanned and published) | ${{ needs.build.outputs.digest }} |"
-            echo "| Runtime base digest | cgr.dev/chainguard/static@${{ needs.build.outputs.base_digest }} |"
-            echo "| Git tag created | ${{ steps.git_tag.outputs.created }} |"
-            echo "| Docker Hub description update | ${{ steps.dockerhub.outcome }} |"
-            echo "| Vulnerable image override | ${{ github.event_name == 'workflow_dispatch' && inputs.allow_vulnerable_image || false }} |"
+            echo "| Published tags | latest, ${VERSION}, ${MINOR}, ${MAJOR} |"
+            echo "| Image digest (scanned and published) | ${DIGEST} |"
+            echo "| Runtime base digest | cgr.dev/chainguard/static@${BASE_DIGEST} |"
+            echo "| Git tag created | ${TAG_CREATED} |"
+            echo "| Docker Hub description update | ${DOCKERHUB_OUTCOME} |"
+            echo "| Vulnerable image override | ${VULNERABLE_OVERRIDE} |"
           } >> "$GITHUB_STEP_SUMMARY"
