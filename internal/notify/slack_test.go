@@ -105,9 +105,9 @@ func TestSlackMessageFor_failure(t *testing.T) {
 	msg := slackMessageFor(Payload{
 		EventName:    "PutSecretValue",
 		SourceSecret: "configured-source",
-		Actions:      []string{"❌ Event rejected by source secret guard"},
+		Actions:      []string{"❌ Source secret read failed"},
 		Status:       StatusFailed,
-		ErrorMessage: "Event secret does not match the configured source secret",
+		ErrorMessage: "Unable to read source secret",
 		OccurredAt:   testTime,
 	})
 
@@ -115,7 +115,7 @@ func TestSlackMessageFor_failure(t *testing.T) {
 		t.Errorf("color = %q, want red", got)
 	}
 	body := msg.Attachments[0].Blocks
-	if got := body[3].Text.Text; got != "*Error*\nEvent secret does not match the configured source secret" {
+	if got := body[3].Text.Text; got != "*Error*\nUnable to read source secret" {
 		t.Errorf("error block = %q", got)
 	}
 	if footer := body[len(body)-1].Elements[0].Text; strings.Contains(footer, "Request ID") {

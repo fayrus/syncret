@@ -138,3 +138,40 @@ func TestShouldRedeploy(t *testing.T) {
 		})
 	}
 }
+
+func TestSetsCurrentValue(t *testing.T) {
+	tests := []struct {
+		name  string
+		event Event
+		want  bool
+	}{
+		{"PutSecretValue without staging labels", Event{Name: PutSecretValue}, true},
+		{"PutSecretValue to AWSCURRENT", Event{Name: PutSecretValue, VersionStages: []string{"AWSCURRENT"}}, true},
+		{"PutSecretValue to AWSPENDING", Event{Name: PutSecretValue, VersionStages: []string{"AWSPENDING"}}, false},
+		{"PutSecretValue to a custom label", Event{Name: PutSecretValue, VersionStages: []string{"staging"}}, false},
+		{"RotationSucceeded", Event{Name: RotationSucceeded}, true},
+	}
+	for _, tt := range tests {
+		if got := tt.event.SetsCurrentValue(); got != tt.want {
+			t.Errorf("%s: SetsCurrentValue() = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestParse_versionStages(t *testing.T) {
+	evt, err := Parse([]byte(`{
+		"source": "aws.secretsmanager",
+		"detail-type": "AWS API Call via CloudTrail",
+		"detail": {
+			"eventSource": "secretsmanager.amazonaws.com",
+			"eventName": "PutSecretValue",
+			"requestParameters": {"secretId": "db-creds", "versionStages": ["AWSPENDING"]}
+		}
+	}`))
+	if err != nil {
+		t.Fatalf("Parse() unexpected error: %v", err)
+	}
+	if evt.SecretARN != "db-creds" || len(evt.VersionStages) != 1 || evt.VersionStages[0] != "AWSPENDING" {
+		t.Errorf("Parse() = %+v, want the secret name and AWSPENDING", evt)
+	}
+}

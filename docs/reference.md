@@ -36,7 +36,7 @@ SYNCRET_TARGET_SECRET_KEYS=username,password
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `SYNCRET_AWS_SECRET_ARN` | Yes | — | Full ARN of the source secret, including its 6-character suffix. The secret ARN in each incoming event must equal it exactly; other events are rejected as failures. |
+| `SYNCRET_AWS_SECRET_ARN` | Yes | — | Full ARN of the source secret, including its 6-character suffix. Events must name this secret by its full ARN, its ARN without the suffix, or its name; events for other secrets are ignored (logged, not notified). |
 | `SYNCRET_AWS_REGION` | Yes | — | Region of the Secrets Manager and ECS clients. The source secret, the target secret, and the ECS cluster must be in this region. |
 | `SYNCRET_AWS_TARGET_SECRET_ARN` | No* | — | ARN of the secret to update with selected fields from the source secret. Must refer to a different secret than `SYNCRET_AWS_SECRET_ARN` (also checked against the source's partial ARN and name); otherwise Syncret refuses to start, since writing to the source would re-trigger itself. |
 | `SYNCRET_AWS_ECS_FORCE_DEPLOY` | No* | `false` | Enable ECS force-new-deployment. Accepts `true`, `True`, `TRUE`, `t`, `T`, `1` and `false`, `False`, `FALSE`, `f`, `F`, `0`; other values fail at startup. |
@@ -56,7 +56,7 @@ SYNCRET_TARGET_SECRET_KEYS=username,password
 | `SYNCRET_GCHAT_WEBHOOK` | No | — | Google Chat incoming webhook URL. |
 | `SYNCRET_SLACK_WEBHOOK` | No | — | Slack [incoming webhook](https://api.slack.com/messaging/webhooks) URL (`https://hooks.slack.com/services/...`). Slack Workflow Builder webhooks are not supported. |
 
-When a webhook is set, Syncret sends a notification to it after every invocation that reaches the handler — success, skipped, and failure, including rejected events and each Lambda retry. A configuration error at startup sends no notification. Both webhooks can be set at once; they are called one after the other, each with a 5-second timeout. Each URL must be an `https` URL with a host; an invalid URL fails at startup, and the error does not include the URL because it contains credentials.
+When a webhook is set, Syncret sends a notification to it after every invocation that reaches the handler — success, skipped, and failure, including each Lambda retry. Ignored events, such as events for another secret, send no notification. A configuration error at startup sends no notification. Both webhooks can be set at once; they are called one after the other, each with a 5-second timeout. Each URL must be an `https` URL with a host; an invalid URL fails at startup, and the error does not include the URL because it contains credentials.
 
 ### Message format
 
@@ -69,7 +69,7 @@ Push notifications and clients that cannot show the layout display a one-line su
 
 - The title is `Syncret — <SYNCRET_INSTANCE_NAME>`, or `Syncret` when the variable is not set.
 - `Account`, `Region`, and the secret names come from the configured ARNs. Target and ECS fields appear only for configured actions.
-- The event is `unknown` when the payload could not be parsed. `Event secret` appears only when the event was rejected because it refers to another secret.
+- The event is `unknown` when the payload could not be parsed.
 - The status is `✅ Success`, `⚠️ Skipped` (for `RotationFailed`), or `❌ Failed`. On failure, the error is a fixed message, such as `Unable to update target secret; see Lambda logs using the request ID`; technical details stay in CloudWatch Logs.
 - Values are shown literally: characters such as `<`, `>`, and `&` are escaped for each channel. In Slack, a field longer than the Block Kit limit is shortened and ends with `…`.
 
@@ -80,7 +80,7 @@ Each action line reports one of these outcomes:
 | :white_check_mark: | `Target secret updated` | A new target version was written. |
 | :white_check_mark: | `Target secret already up to date` | The target already held the selected values, so nothing was written. Expected when Lambda retries an event. |
 | :white_check_mark: | `ECS force-deployment request accepted` | ECS accepted the request for every active service; services that are not `ACTIVE` were skipped. Syncret does not wait for the deployment to stabilize. |
-| :x: | `… failed`, `Event rejected by source secret guard` | The step failed; later steps were not attempted. |
+| :x: | `… failed` | The step failed; later steps were not attempted. |
 | :track_next: | `… skipped` | The event was `RotationFailed`. |
 | :track_next: | `… not attempted` | An earlier step failed. |
 

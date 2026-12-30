@@ -43,7 +43,6 @@ type failureKind string
 
 const (
 	failureEventParse     failureKind = "event_parse"
-	failureARNGuard       failureKind = "arn_guard"
 	failureSourceRead     failureKind = "source_read"
 	failureTargetUpdate   failureKind = "target_update"
 	failureECSForceDeploy failureKind = "ecs_force_deploy"
@@ -51,10 +50,11 @@ const (
 
 type executionResult struct {
 	EventName      event.EventName
-	EventSecretARN string
 	TargetUpdate   stageStatus
 	ECSForceDeploy stageStatus
 	Failure        failureKind
+	// Ignored marks an event Syncret does not act on; it is logged, not notified, and not an error.
+	Ignored bool
 }
 
 func handle(ctx context.Context, cfg *config.Config, payload []byte, deps Dependencies) error {
@@ -78,11 +78,10 @@ func execute(ctx context.Context, cfg *config.Config, payload []byte, deps Depen
 		return result, fmt.Errorf("handler: parse event: %w", err)
 	}
 	result.EventName = evt.Name
-	result.EventSecretARN = evt.SecretARN
 
-	if evt.SecretARN != cfg.SecretARN {
-		result.Failure = failureARNGuard
-		return result, fmt.Errorf("handler: event secret ARN %q does not match configured %q", evt.SecretARN, cfg.SecretARN)
+	if ignoreEvent(ctx, cfg, evt) {
+		result.Ignored = true
+		return result, nil
 	}
 
 	log.Info("event received",
@@ -124,6 +123,24 @@ func execute(ctx context.Context, cfg *config.Config, payload []byte, deps Depen
 	}
 
 	return result, nil
+}
+
+// ignoreEvent reports, and logs, whether evt is one Syncret does not act on. These are not errors:
+// Lambda would retry them and each attempt would notify. The EventBridge rule should filter out events
+// for other secrets (docs/deployment/aws.md).
+func ignoreEvent(ctx context.Context, cfg *config.Config, evt *event.Event) bool {
+	log := logctx.From(ctx)
+	if !cfg.IsSourceSecret(evt.SecretARN) {
+		log.Warn("event ignored: it refers to another secret; filter the EventBridge rule by secret",
+			"event", string(evt.Name), "event_secret", evt.SecretARN, "secret_arn", cfg.SecretARN)
+		return true
+	}
+	if !evt.SetsCurrentValue() {
+		log.Info("event ignored: PutSecretValue did not set the current value",
+			"event", string(evt.Name), "version_stages", evt.VersionStages, "secret_arn", cfg.SecretARN)
+		return true
+	}
+	return false
 }
 
 func markSkipped(result *executionResult, cfg *config.Config) {

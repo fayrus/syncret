@@ -80,9 +80,9 @@ func describeGchatSection(s gchatSection) string {
 func TestGchatMessageFor_failure(t *testing.T) {
 	msg := gchatMessageFor(Payload{
 		EventName:    "PutSecretValue",
-		EventSecret:  "unexpected-source",
+		SourceSecret: "configured-source",
 		Status:       StatusFailed,
-		ErrorMessage: "Event secret does not match the configured source secret",
+		ErrorMessage: "Unable to read source secret",
 		OccurredAt:   testTime,
 	})
 
@@ -90,8 +90,8 @@ func TestGchatMessageFor_failure(t *testing.T) {
 	overview := labeledTexts(card.Sections[0])
 	want := []string{
 		`Status=<font color="#E01E5A"><b>❌ Failed</b></font>`,
-		"Error=Event secret does not match the configured source secret",
-		"Event secret=unexpected-source",
+		"Error=Unable to read source secret",
+		"Source secret=configured-source",
 	}
 	if strings.Join(overview, "|") != strings.Join(want, "|") {
 		t.Errorf("overview = %v, want %v", overview, want)

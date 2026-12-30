@@ -90,12 +90,10 @@ func TestStatus_color(t *testing.T) {
 func TestPayload_details(t *testing.T) {
 	t.Run("all fields in display order", func(t *testing.T) {
 		p := fullPayload()
-		p.EventSecret = "unexpected-source"
 		want := []field{
 			{"Account", "123456789012"},
 			{"Region", "us-east-1"},
 			{"Source secret", "example-source"},
-			{"Event secret", "unexpected-source"},
 			{"Target secret", "example-target"},
 			{"ECS cluster", "my-cluster"},
 			{"ECS services", "backend, worker"},
