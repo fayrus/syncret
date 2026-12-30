@@ -7,16 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-30
+
 ### Added
 
 - **Release images are signed** — every published image is signed with cosign and carries a signed SLSA build provenance attestation, both keyless and bound to the publish workflow. The security policy and the Docker Hub page show how to verify an image before copying it to ECR; images up to `v0.6.3` are not signed.
 
 ### Changed
 
+- **Notifications no longer have an `Event secret` field or the `Event rejected by source secret guard` action**, since events for other secrets are no longer notified.
 - **Workflows are audited with zizmor** — the `Lint (Actions)` check now runs zizmor 1.33.1, pinned in the new `mise.toml`, which also pins the development tools CI uses.
 
 ### Fixed
 
+- **`PutSecretValue` works however the secret is named** — CloudTrail records the secret exactly as the caller sent it. Syncret now accepts the name and the ARN without its 6-character suffix, not only the full ARN, so `aws secretsmanager put-secret-value --secret-id my-secret` no longer fails as an event for another secret.
+- **Events for other secrets no longer fail and notify three times** — a rule that is not filtered by secret invoked Syncret for every secret in the account, and each event failed, was retried twice by Lambda, and sent a failure notification per attempt. These events are now logged (`event ignored: it refers to another secret`) and succeed, with no notification. The AWS deployment guide now filters both example rules by secret and notes that no CloudTrail trail is needed.
+- **A rotation's pending version no longer triggers a run** — the `PutSecretValue` that a rotation writes to `AWSPENDING` before it finishes is ignored; the `RotationSucceeded` that follows triggers the update.
 - **Workflows no longer keep the GitHub token after checkout** — every `actions/checkout` sets `persist-credentials: false`, so later steps cannot read the token from `.git/config`. The publish job creates the release tag through the GitHub API instead of pushing it with a write token kept in the checkout.
 - **Release tags are created even when a longer version exists** — the publish job looked up the tag by substring, so with `v0.4.10` published it treated `v0.4.1` as existing and skipped it. The lookup now matches the exact tag.
 
@@ -279,7 +285,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Multi-arch container** — supports `linux/amd64` and `linux/arm64`; ARM64 (Graviton) preferred for lower cost and better performance-per-watt
 - **Build-time version embedding** — version string injected via `-ldflags` and logged at startup
 
-[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/fayrus/syncret/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/fayrus/syncret/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/fayrus/syncret/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/fayrus/syncret/compare/v0.6.0...v0.6.1
