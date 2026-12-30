@@ -4,6 +4,20 @@
 
 Security fixes go into the latest release only. Please upgrade to it before reporting a problem, if you can.
 
+## Verifying images
+
+Each release image is signed with cosign and carries a signed SLSA build provenance attestation, both issued keyless to the publish workflow of this repository. Images up to `v0.6.3` are not signed. Replace `<version>` with the tag you run:
+
+```sh
+cosign verify docker.io/fayrus/syncret:<version> \
+  --certificate-identity https://github.com/fayrus/syncret/.github/workflows/publish.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+gh attestation verify oci://docker.io/fayrus/syncret:<version> \
+  --repo fayrus/syncret \
+  --signer-workflow fayrus/syncret/.github/workflows/publish.yml
+```
+
 ## Reporting a vulnerability
 
 Please do not report vulnerabilities in public issues or pull requests.
