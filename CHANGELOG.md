@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-29
+
+### Changed
+
+- **AWS SDK updated** — `aws-sdk-go-v2` 1.51.1, `config` 1.34.2, `service/ecs` 1.109.1, and `service/secretsmanager` 1.53.2.
+
+### Notes
+
+- No changes to Syncret's behavior or configuration.
+
 ## [0.6.2] - 2026-12-20
 
 ### Fixed
@@ -256,7 +266,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Multi-arch container** — supports `linux/amd64` and `linux/arm64`; ARM64 (Graviton) preferred for lower cost and better performance-per-watt
 - **Build-time version embedding** — version string injected via `-ldflags` and logged at startup
 
-[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/fayrus/syncret/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/fayrus/syncret/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/fayrus/syncret/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/fayrus/syncret/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/fayrus/syncret/compare/v0.5.2...v0.6.0
