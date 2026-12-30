@@ -33,17 +33,22 @@ func StartLambda(cfg *config.Config, deps Dependencies) {
 		}
 		ctx = logctx.WithLogger(ctx, slog.Default().With("request_id", requestID))
 
-		result, err := execute(ctx, cfg, []byte(payload), deps)
-		if err != nil {
-			logctx.From(ctx).Error("handler execution failed", "error", err)
-		}
-
-		if len(notifiers) > 0 {
-			notifyAll(ctx, notifiers, buildNotifyPayload(cfg, result, start, requestID, err))
-		}
-
-		return err
+		return invoke(ctx, cfg, deps, notifiers, payload, start, requestID)
 	})
+}
+
+// invoke runs one event and notifies its outcome, except for events Syncret ignores.
+func invoke(ctx context.Context, cfg *config.Config, deps Dependencies, notifiers []namedNotifier, payload []byte, start time.Time, requestID string) error {
+	result, err := execute(ctx, cfg, payload, deps)
+	if err != nil {
+		logctx.From(ctx).Error("handler execution failed", "error", err)
+	}
+
+	if len(notifiers) > 0 && !result.Ignored {
+		notifyAll(ctx, notifiers, buildNotifyPayload(cfg, result, start, requestID, err))
+	}
+
+	return err
 }
 
 // buildNotifiers returns a notifier for each configured webhook.
@@ -96,9 +101,6 @@ func buildNotifyPayload(cfg *config.Config, result executionResult, occurredAt t
 		p.ECSCluster = cfg.ECSCluster
 		p.ECSServices = append([]string(nil), cfg.ECSServices...)
 	}
-	if result.EventSecretARN != "" && result.EventSecretARN != cfg.SecretARN {
-		_, _, p.EventSecret = secretMetadata(result.EventSecretARN)
-	}
 	if err != nil {
 		p.Status = notify.StatusFailed
 		p.ErrorMessage = notificationError(result.Failure)
@@ -125,8 +127,6 @@ func notificationActions(result executionResult) []string {
 	switch result.Failure {
 	case failureEventParse:
 		actions = append(actions, "❌ Event parsing failed")
-	case failureARNGuard:
-		actions = append(actions, "❌ Event rejected by source secret guard")
 	case failureSourceRead:
 		actions = append(actions, "❌ Source secret read failed")
 	}
@@ -162,8 +162,6 @@ func notificationError(failure failureKind) string {
 	switch failure {
 	case failureEventParse:
 		return "Event payload could not be parsed" + logHint
-	case failureARNGuard:
-		return "Event secret does not match the configured source secret" + logHint
 	case failureSourceRead:
 		return "Unable to read source secret" + logHint
 	case failureTargetUpdate:

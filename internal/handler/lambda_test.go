@@ -26,7 +26,6 @@ func TestBuildNotifyPayload_context(t *testing.T) {
 	occurredAt := time.Date(2026, 6, 20, 18, 0, 0, 0, time.UTC)
 	result := executionResult{
 		EventName:      event.RotationSucceeded,
-		EventSecretARN: sourceARN,
 		TargetUpdate:   stageSucceeded,
 		ECSForceDeploy: stageSucceeded,
 	}
@@ -72,7 +71,6 @@ func TestBuildNotifyPayload(t *testing.T) {
 		result           executionResult
 		err              error
 		wantEvent        string
-		wantEventSecret  string
 		wantStatus       notify.Status
 		wantActions      []string
 		wantErrorMessage string
@@ -81,7 +79,6 @@ func TestBuildNotifyPayload(t *testing.T) {
 			name: "successful target update and ECS request",
 			result: executionResult{
 				EventName:      event.RotationSucceeded,
-				EventSecretARN: sourceARN,
 				TargetUpdate:   stageSucceeded,
 				ECSForceDeploy: stageSucceeded,
 			},
@@ -96,7 +93,6 @@ func TestBuildNotifyPayload(t *testing.T) {
 			name: "unchanged target reports that no write happened",
 			result: executionResult{
 				EventName:      event.RotationSucceeded,
-				EventSecretARN: sourceARN,
 				TargetUpdate:   stageUnchanged,
 				ECSForceDeploy: stageSucceeded,
 			},
@@ -111,7 +107,6 @@ func TestBuildNotifyPayload(t *testing.T) {
 			name: "rotation failure reports skipped stages",
 			result: executionResult{
 				EventName:      event.RotationFailed,
-				EventSecretARN: sourceARN,
 				TargetUpdate:   stageSkipped,
 				ECSForceDeploy: stageSkipped,
 			},
@@ -126,7 +121,6 @@ func TestBuildNotifyPayload(t *testing.T) {
 			name: "source read failure is sanitized",
 			result: executionResult{
 				EventName:      event.RotationSucceeded,
-				EventSecretARN: sourceARN,
 				TargetUpdate:   stageNotAttempted,
 				ECSForceDeploy: stageNotAttempted,
 				Failure:        failureSourceRead,
@@ -145,7 +139,6 @@ func TestBuildNotifyPayload(t *testing.T) {
 			name: "target update failure is sanitized",
 			result: executionResult{
 				EventName:      event.RotationSucceeded,
-				EventSecretARN: sourceARN,
 				TargetUpdate:   stageFailed,
 				ECSForceDeploy: stageNotAttempted,
 				Failure:        failureTargetUpdate,
@@ -163,7 +156,6 @@ func TestBuildNotifyPayload(t *testing.T) {
 			name: "ECS request failure preserves successful target stage",
 			result: executionResult{
 				EventName:      event.RotationSucceeded,
-				EventSecretARN: sourceARN,
 				TargetUpdate:   stageSucceeded,
 				ECSForceDeploy: stageFailed,
 				Failure:        failureECSForceDeploy,
@@ -194,43 +186,20 @@ func TestBuildNotifyPayload(t *testing.T) {
 			},
 			wantErrorMessage: "Event payload could not be parsed; see Lambda logs using the request ID",
 		},
-		{
-			name: "ARN mismatch includes unexpected event secret name",
-			result: executionResult{
-				EventName:      event.PutSecretValue,
-				EventSecretARN: "arn:aws:secretsmanager:us-east-1:123:secret/unexpected",
-				TargetUpdate:   stageNotAttempted,
-				ECSForceDeploy: stageNotAttempted,
-				Failure:        failureARNGuard,
-			},
-			err:             errors.New("raw ARN mismatch details"),
-			wantEvent:       "PutSecretValue",
-			wantEventSecret: "unexpected",
-			wantStatus:      notify.StatusFailed,
-			wantActions: []string{
-				"❌ Event rejected by source secret guard",
-				"⏭️ Target secret update not attempted",
-				"⏭️ ECS force-deployment not attempted",
-			},
-			wantErrorMessage: "Event secret does not match the configured source secret; see Lambda logs using the request ID",
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := buildNotifyPayload(notificationConfig(), tt.result, occurredAt, "request-123", tt.err)
-			assertBuildNotifyPayload(t, p, tt.wantEvent, tt.wantEventSecret, tt.wantStatus, tt.wantActions, tt.wantErrorMessage)
+			assertBuildNotifyPayload(t, p, tt.wantEvent, tt.wantStatus, tt.wantActions, tt.wantErrorMessage)
 		})
 	}
 }
 
-func assertBuildNotifyPayload(t *testing.T, p notify.Payload, wantEvent, wantEventSecret string, wantStatus notify.Status, wantActions []string, wantErrorMessage string) {
+func assertBuildNotifyPayload(t *testing.T, p notify.Payload, wantEvent string, wantStatus notify.Status, wantActions []string, wantErrorMessage string) {
 	t.Helper()
 	if p.EventName != wantEvent {
 		t.Errorf("EventName = %q, want %q", p.EventName, wantEvent)
-	}
-	if p.EventSecret != wantEventSecret {
-		t.Errorf("EventSecret = %q, want %q", p.EventSecret, wantEventSecret)
 	}
 	if p.Status != wantStatus {
 		t.Errorf("Status = %q, want %q", p.Status, wantStatus)
@@ -307,6 +276,32 @@ func TestBuildNotifiers(t *testing.T) {
 			}
 			if strings.Join(got, ",") != strings.Join(tt.want, ",") {
 				t.Errorf("notifiers = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInvoke_notifiesOnlyProcessedEvents(t *testing.T) {
+	tests := []struct {
+		name     string
+		payload  []byte
+		wantSent int
+	}{
+		{"processed event", serviceEvent("RotationSucceeded", sourceARN), 1},
+		{"event for another secret", serviceEvent("RotationSucceeded", "arn:aws:secretsmanager:us-east-1:123:secret/other"), 0},
+		{"pending rotation version", putEvent(sourceARN, "AWSPENDING"), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n := &mockNotifier{}
+			sm := &mockSecrets{values: map[string]string{sourceARN: `{"password":"new"}`}}
+
+			err := invoke(context.Background(), baseConfig(), makeDeps(sm, &mockECS{}), []namedNotifier{{name: "slack", notifier: n}}, tt.payload, time.Now(), "request-123")
+			if err != nil {
+				t.Fatalf("invoke() unexpected error: %v", err)
+			}
+			if len(n.sent) != tt.wantSent {
+				t.Errorf("notifications sent = %d, want %d", len(n.sent), tt.wantSent)
 			}
 		})
 	}

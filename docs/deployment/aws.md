@@ -30,9 +30,9 @@ Any other event fails with `event: unknown eventName`, so match only these event
 
 Syncret resolves the ARN based on `eventName`, not `detail-type`, since `detail-type` differs between the two event shapes.
 
-### ARN validation
+### Secret validation
 
-After parsing, Syncret rejects any event whose secret ARN is not exactly `SYNCRET_AWS_SECRET_ARN`. This guards against the database rotation rule below, which fires on every `RotationSucceeded` in the account regardless of which secret rotated. A rejected event is a failed invocation: it sends a failure notification and Lambda retries it (see [Retries](#retries)).
+After parsing, Syncret ignores any event that does not name the secret in `SYNCRET_AWS_SECRET_ARN` by its full ARN, its ARN without the 6-character suffix, or its name. An ignored event is logged as `event ignored: it refers to another secret`, sends no notification, and succeeds, so Lambda does not retry it. Filter each EventBridge rule by secret (Step 4) so these invocations do not happen at all.
 
 ---
 
@@ -179,11 +179,13 @@ To receive notifications, also set `SYNCRET_GCHAT_WEBHOOK` and/or `SYNCRET_SLACK
 
 ## Step 4 — Create the EventBridge rule
 
-Each use case uses a different CloudTrail event shape and requires its own rule and function.
+Each use case uses a different CloudTrail event shape and requires its own rule and function. No CloudTrail trail is needed: Secrets Manager events reach EventBridge without one.
+
+Filter each rule by the secret, as below. Without the filter, the rule invokes the function for every secret in the account; Syncret ignores those events (it logs `event ignored: it refers to another secret` and sends no notification), but each one still costs an invocation.
 
 ### Database rotation rule
 
-Triggers on `RotationSucceeded`. The ARN filter is applied inside Syncret via `SYNCRET_AWS_SECRET_ARN` since `requestParameters` is null for this event.
+Triggers on `RotationSucceeded`. `requestParameters` is null for this event; the secret is in `additionalEventData.SecretId`, always as the full ARN.
 
 ```bash
 aws events put-rule \
@@ -193,7 +195,10 @@ aws events put-rule \
     "detail-type": ["AWS Service Event via CloudTrail"],
     "detail": {
       "eventSource": ["secretsmanager.amazonaws.com"],
-      "eventName": ["RotationSucceeded"]
+      "eventName": ["RotationSucceeded"],
+      "additionalEventData": {
+        "SecretId": ["arn:aws:secretsmanager:us-east-1:123456789012:secret:my-db-credentials-AbCdEf"]
+      }
     }
   }' \
   --region us-east-1
@@ -213,7 +218,7 @@ aws events put-targets \
 
 ### App settings rule
 
-Triggers on `PutSecretValue`. The rule can filter by ARN prefix since `requestParameters.secretId` is available for this event. It targets a second function, `syncret-app`, created as in Step 3 with the [app settings](#app-settings) variables.
+Triggers on `PutSecretValue`. CloudTrail records `requestParameters.secretId` exactly as the caller sent it: the name, the ARN without its 6-character suffix, or the full ARN. List all three, so that writes are caught however the secret was named; a `prefix` filter would also match other secrets whose names start the same. It targets a second function, `syncret-app`, created as in Step 3 with the [app settings](#app-settings) variables.
 
 ```bash
 aws events put-rule \
@@ -225,7 +230,11 @@ aws events put-rule \
       "eventSource": ["secretsmanager.amazonaws.com"],
       "eventName": ["PutSecretValue"],
       "requestParameters": {
-        "secretId": [{"prefix": "arn:aws:secretsmanager:us-east-1:123456789012:secret:my-app-settings"}]
+        "secretId": [
+          "my-app-settings",
+          "arn:aws:secretsmanager:us-east-1:123456789012:secret:my-app-settings",
+          "arn:aws:secretsmanager:us-east-1:123456789012:secret:my-app-settings-AbCdEf"
+        ]
       }
     }
   }' \

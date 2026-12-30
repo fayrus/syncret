@@ -161,6 +161,12 @@ func validateWebhookURL(name, value string) error {
 	return nil
 }
 
+// IsSourceSecret reports whether secretID names the source secret by full ARN, partial ARN, or name,
+// the forms CloudTrail records for PutSecretValue depending on how the caller identified the secret.
+func (c *Config) IsSourceSecret(secretID string) bool {
+	return sameSecret(c.SecretARN, secretID)
+}
+
 // sameSecret reports whether target identifies sourceARN by full ARN, partial ARN, or name.
 // sourceARN is the full ARN from EventBridge, so its 6-character random suffix is always present.
 func sameSecret(sourceARN, target string) bool {

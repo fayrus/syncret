@@ -198,18 +198,18 @@ func TestHandle(t *testing.T) {
 			wantPutCalls: 1,
 		},
 		{
-			name:         "RotationSucceeded ARN mismatch returns error",
+			name:         "RotationSucceeded for another secret is ignored",
 			cfg:          baseConfig(),
 			payload:      serviceEvent("RotationSucceeded", "arn:aws:secretsmanager:us-east-1:123:secret/other"),
-			wantErr:      true,
+			wantErr:      false,
 			wantECSCalls: 0,
 			wantPutCalls: 0,
 		},
 		{
-			name:         "PutSecretValue ARN mismatch returns error",
+			name:         "PutSecretValue for another secret is ignored",
 			cfg:          baseConfig(),
 			payload:      rotationEvent("PutSecretValue", "arn:aws:secretsmanager:us-east-1:123:secret/other"),
-			wantErr:      true,
+			wantErr:      false,
 			wantECSCalls: 0,
 			wantPutCalls: 0,
 		},
@@ -340,12 +340,10 @@ func TestExecute_resultTracksPipelineStages(t *testing.T) {
 			wantFailure: failureEventParse,
 		},
 		{
-			name:        "ARN mismatch leaves configured stages unattempted",
-			payload:     serviceEvent("RotationSucceeded", "arn:aws:secretsmanager:us-east-1:123:secret/unexpected"),
-			wantErr:     true,
-			wantTarget:  stageNotAttempted,
-			wantECS:     stageNotAttempted,
-			wantFailure: failureARNGuard,
+			name:       "event for another secret leaves configured stages unattempted",
+			payload:    serviceEvent("RotationSucceeded", "arn:aws:secretsmanager:us-east-1:123:secret/unexpected"),
+			wantTarget: stageNotAttempted,
+			wantECS:    stageNotAttempted,
 		},
 	}
 
@@ -432,5 +430,85 @@ func TestUpdateTargetSecret_ParseErrorOmitsSecretContent(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "Q") {
 		t.Errorf("err = %q, must not quote the source secret", err)
+	}
+}
+
+// realSourceARN has the real ARN format, with the random 6-character suffix after the name.
+const realSourceARN = "arn:aws:secretsmanager:us-east-1:123456789012:secret:db-creds-AbCdEf"
+
+func putEvent(secretID string, versionStages ...string) []byte {
+	params := map[string]any{"secretId": secretID}
+	if versionStages != nil {
+		params["versionStages"] = versionStages
+	}
+	b, _ := json.Marshal(map[string]any{
+		"source":      "aws.secretsmanager",
+		"detail-type": "AWS API Call via CloudTrail",
+		"detail": map[string]any{
+			"eventSource":       "secretsmanager.amazonaws.com",
+			"eventName":         "PutSecretValue",
+			"requestParameters": params,
+		},
+	})
+	return b
+}
+
+func TestExecute_processesEveryFormOfTheSourceSecret(t *testing.T) {
+	// CloudTrail records secretId exactly as the caller sent it.
+	tests := []struct {
+		name    string
+		payload []byte
+	}{
+		{"PutSecretValue by name", putEvent("db-creds")},
+		{"PutSecretValue by partial ARN", putEvent("arn:aws:secretsmanager:us-east-1:123456789012:secret:db-creds")},
+		{"PutSecretValue by full ARN", putEvent(realSourceARN)},
+		{"PutSecretValue to AWSCURRENT", putEvent("db-creds", "AWSCURRENT")},
+		{"RotationSucceeded", serviceEvent("RotationSucceeded", realSourceARN)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := baseConfig()
+			cfg.SecretARN = realSourceARN
+			sm := &mockSecrets{values: map[string]string{realSourceARN: `{"password":"new"}`}}
+
+			result, err := execute(context.Background(), cfg, tt.payload, makeDeps(sm, &mockECS{}))
+			if err != nil {
+				t.Fatalf("execute() unexpected error: %v", err)
+			}
+			if result.Ignored || result.TargetUpdate != stageSucceeded {
+				t.Errorf("result = %+v, want the target updated", result)
+			}
+		})
+	}
+}
+
+func TestExecute_ignoresEventsItShouldNotProcess(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload []byte
+	}{
+		{"RotationSucceeded for another secret", serviceEvent("RotationSucceeded", "arn:aws:secretsmanager:us-east-1:123456789012:secret:other-XyZ123")},
+		{"PutSecretValue for another secret", putEvent("other")},
+		{"PutSecretValue for a secret whose name starts the same", putEvent("db-creds-old")},
+		{"PutSecretValue of a pending rotation version", putEvent(realSourceARN, "AWSPENDING")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := withECS(baseConfig(), "backend")
+			cfg.SecretARN = realSourceARN
+			sm := &mockSecrets{values: map[string]string{realSourceARN: `{"password":"new"}`}}
+			ecsClient := &mockECS{}
+
+			result, err := execute(context.Background(), cfg, tt.payload, makeDeps(sm, ecsClient))
+			if err != nil {
+				t.Fatalf("execute() error = %v, want nil: an ignored event must not trigger Lambda retries", err)
+			}
+			if !result.Ignored {
+				t.Errorf("result = %+v, want Ignored", result)
+			}
+			if len(sm.putArns) != 0 || len(ecsClient.updateCalls) != 0 {
+				t.Errorf("target writes = %v, ECS calls = %v, want none", sm.putArns, ecsClient.updateCalls)
+			}
+		})
 	}
 }

@@ -12,7 +12,6 @@ type Payload struct {
 	AccountID    string
 	Region       string
 	SourceSecret string
-	EventSecret  string
 	TargetSecret string
 	ECSCluster   string
 	ECSServices  []string
@@ -83,7 +82,6 @@ func (p Payload) details() []field {
 		{"Account", p.AccountID},
 		{"Region", p.Region},
 		{"Source secret", p.SourceSecret},
-		{"Event secret", p.EventSecret},
 		{"Target secret", p.TargetSecret},
 		{"ECS cluster", p.ECSCluster},
 		{"ECS services", strings.Join(p.ECSServices, ", ")},

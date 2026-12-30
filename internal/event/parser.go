@@ -3,6 +3,7 @@ package event
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 type EventName string
@@ -14,12 +15,23 @@ const (
 )
 
 type Event struct {
-	Name      EventName
+	Name EventName
+	// SecretARN is the secret as recorded in the event: always the full ARN for rotation events, but for
+	// PutSecretValue whatever the caller sent (name, partial ARN, or full ARN).
 	SecretARN string
+	// VersionStages are the staging labels requested by PutSecretValue; empty means AWSCURRENT.
+	VersionStages []string
 }
 
 func (e *Event) ShouldRedeploy() bool {
 	return e.Name == RotationSucceeded || e.Name == PutSecretValue
+}
+
+// SetsCurrentValue reports whether the event leaves a new current value. A PutSecretValue with staging
+// labels that exclude AWSCURRENT, such as the AWSPENDING version a rotation writes before it finishes,
+// does not.
+func (e *Event) SetsCurrentValue() bool {
+	return e.Name != PutSecretValue || len(e.VersionStages) == 0 || slices.Contains(e.VersionStages, "AWSCURRENT")
 }
 
 type rawEvent struct {
@@ -29,7 +41,8 @@ type rawEvent struct {
 		EventSource       string `json:"eventSource"`
 		EventName         string `json:"eventName"`
 		RequestParameters struct {
-			SecretID string `json:"secretId"`
+			SecretID      string   `json:"secretId"`
+			VersionStages []string `json:"versionStages"`
 		} `json:"requestParameters"`
 		AdditionalEventData struct {
 			SecretID string `json:"SecretId"`
@@ -70,8 +83,9 @@ func Parse(data []byte) (*Event, error) {
 		return nil, fmt.Errorf("event: missing secret ARN for %q", name)
 	}
 
-	return &Event{
-		Name:      name,
-		SecretARN: secretARN,
-	}, nil
+	evt := &Event{Name: name, SecretARN: secretARN}
+	if name == PutSecretValue {
+		evt.VersionStages = raw.Detail.RequestParameters.VersionStages
+	}
+	return evt, nil
 }

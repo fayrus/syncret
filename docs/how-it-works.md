@@ -18,9 +18,11 @@
 flowchart TD
     A[Event delivered] --> B{"Parse event\nsource, eventName, secret ARN"}
     B -->|Invalid| X[Fail]
-    B -->|Valid| C{"Event secret ARN equals\nSYNCRET_AWS_SECRET_ARN?"}
-    C -->|No| X
-    C -->|Yes| D{Event name}
+    B -->|Valid| C{"Event secret is\nSYNCRET_AWS_SECRET_ARN?"}
+    C -->|No| Z["Log and ignore\nno notification"]
+    C -->|Yes| P{"PutSecretValue that does\nnot set AWSCURRENT?"}
+    P -->|Yes| Z
+    P -->|No| D{Event name}
     D -->|RotationFailed| W["Log warning\nskip both actions"]
     D -->|"RotationSucceeded\nPutSecretValue"| E{"Target secret\nconfigured?"}
     E -->|Yes| F["Read source secret\nRead target secret\nCopy selected fields"]
@@ -42,19 +44,26 @@ flowchart TD
 
 The two event types that trigger actions are handled the same way: the target secret is always updated before ECS redeployment is requested, and a failure stops the run, so later actions are not attempted.
 
-After every invocation, including rejected events and failures, Syncret sends a notification to each configured webhook. See [Notifications](reference.md#notifications).
+After every invocation, including failures, Syncret sends a notification to each configured webhook, except for ignored events (see below). See [Notifications](reference.md#notifications).
 
 ### Events
 
 Syncret accepts only events with `source` `aws.secretsmanager`, `detail.eventSource` `secretsmanager.amazonaws.com`, and one of these `detail.eventName` values:
 
-| Event | Secret ARN read from | Result |
+| Event | Secret read from | Result |
 |---|---|---|
 | `RotationSucceeded` | `detail.additionalEventData.SecretId` | Runs the configured actions |
 | `PutSecretValue` | `detail.requestParameters.secretId` | Runs the configured actions |
 | `RotationFailed` | `detail.additionalEventData.SecretId` | Logs a warning, skips both actions, and succeeds |
 
-Any other event, such as `UpdateSecret`, fails with `event: unknown eventName`. The secret ARN in the event must equal `SYNCRET_AWS_SECRET_ARN` exactly; otherwise the event is rejected as a failure, and no secret is read.
+Any other event, such as `UpdateSecret`, fails with `event: unknown eventName`.
+
+Syncret ignores, without reading any secret, an event that:
+
+- refers to another secret. The event must name the secret in `SYNCRET_AWS_SECRET_ARN`: rotation events always carry the full ARN, and `PutSecretValue` carries whatever the caller sent, so the name and the ARN without its 6-character suffix are accepted too.
+- is a `PutSecretValue` whose `versionStages` do not include `AWSCURRENT`, such as the `AWSPENDING` version a rotation writes before it finishes. The `RotationSucceeded` that follows triggers the update.
+
+An ignored event is logged (`event ignored: …`), sends no notification, and succeeds, so Lambda does not retry it.
 
 ### Target secret update
 
@@ -73,7 +82,7 @@ Syncret describes the configured services in batches of 10, then calls `UpdateSe
 
 ### Results and retries
 
-The function returns an error when parsing, the source secret guard, the target update, or any ECS request fails. EventBridge invokes Lambda asynchronously, and by default Lambda retries a failed invocation twice. Retries are safe (see [Idempotency](#idempotency)), and each attempt sends its own notification. A `RotationFailed` event is a successful invocation and is not retried.
+The function returns an error when parsing, reading the source secret, the target update, or any ECS request fails. EventBridge invokes Lambda asynchronously, and by default Lambda retries a failed invocation twice. Retries are safe (see [Idempotency](#idempotency)), and each attempt sends its own notification. A `RotationFailed` event and an ignored event are successful invocations and are not retried.
 
 ---
 
